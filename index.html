@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Paidly: Send invoices. Get paid faster.</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+<style>
+:root{--bg:#f7f6fd;--tx:#14112b;--mu:#5d5a78;--pr:#6d3df5;--bd:#e4e0f5;--card:#fff;--ok:#12a26a;--wr:#e08a00;--er:#d6364a}
+@media (prefers-color-scheme:dark){:root{--bg:#0e0c1d;--tx:#f1eeff;--mu:#a29fc2;--bd:#2a2650;--card:#171433}}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.5}
+header{position:sticky;top:0;background:var(--card);border-bottom:1px solid var(--bd);z-index:5}
+.w{max-width:900px;margin:auto;padding:0 16px}
+header .w{display:flex;justify-content:space-between;align-items:center;height:56px;gap:8px}
+.logo{font-weight:800;color:var(--pr);font-size:19px}
+.tabs{display:flex;gap:4px;overflow-x:auto;max-width:72vw;white-space:nowrap}
+.tabs button{background:none;border:0;color:var(--mu);padding:8px 10px;border-radius:8px;font-weight:600;cursor:pointer;font-size:13px}
+.tabs button.on{background:var(--pr);color:#fff}
+main{padding:18px 0 60px}
+.use,.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:16px;margin-bottom:10px}
+.use{font-size:13px;margin-bottom:14px;padding:12px 14px}
+.bar{height:6px;background:var(--bd);border-radius:9px;margin-top:8px;overflow:hidden}.bar i{display:block;height:100%;background:var(--pr)}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:16px}
+@media(min-width:640px){.stats{grid-template-columns:repeat(4,1fr)}}
+.st{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px}
+.st small{color:var(--mu);font-size:12px}.st b{display:block;font-size:16px;margin-top:2px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.badge{font-size:11px;font-weight:700;padding:3px 10px;border-radius:99px;color:#fff}
+.paid{background:var(--ok)}.pending{background:var(--wr)}.overdue{background:var(--er)}
+.btn{background:var(--pr);color:#fff;border:0;border-radius:9px;padding:9px 14px;font-weight:600;font-size:13px;cursor:pointer}
+.btn.o{background:transparent;color:var(--tx);border:1px solid var(--bd)}
+.acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+label{font-size:13px;color:var(--mu);display:block;margin:10px 0 4px}
+input,select,textarea{width:100%;padding:11px;border:1px solid var(--bd);border-radius:9px;background:var(--bg);color:var(--tx);font-size:15px;font-family:inherit}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tot{font-size:14px;color:var(--mu);margin:12px 0}.tot b{color:var(--tx);font-size:18px}
+.modal{position:fixed;inset:0;background:rgba(10,8,30,.6);display:none;align-items:center;justify-content:center;padding:16px;z-index:20}
+.modal.show{display:flex}.box{background:var(--card);border-radius:16px;padding:22px;width:100%;max-width:440px;max-height:90vh;overflow:auto}
+.empty{text-align:center;color:var(--mu);padding:40px 10px}
+.auth{max-width:420px;margin:40px auto;text-align:center}
+.auth h1{font-size:28px;letter-spacing:-.5px;margin:10px 0 6px}.auth p{color:var(--mu);margin-bottom:16px;font-size:14px}
+.auth input{margin-bottom:10px}.err{color:var(--er);font-size:13px;margin:8px 0}.msg{color:var(--ok);font-size:13px;margin:8px 0}
+ul.f{list-style:none;padding:0;margin:12px 0}ul.f li{padding:4px 0;font-size:14px}ul.f li:before{content:"✓ ";color:var(--ok);font-weight:700}
+@media print{header,.acts,.btn{display:none}.modal{position:static;background:none}}
+.land{text-align:center}.land h1{font-size:clamp(28px,7vw,44px);line-height:1.15;letter-spacing:-1px;margin:14px 0}.land .sub{color:var(--mu);max-width:520px;margin:0 auto 18px}
+.g3{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin:24px 0;text-align:left}.g3 .card{margin:0}
+.sec{margin:34px 0 12px;font-size:22px;font-weight:800}
+footer{border-top:1px solid var(--bd);padding:20px 0;text-align:center;font-size:12px;color:var(--mu)}footer a{color:var(--mu);margin:0 8px;cursor:pointer;text-decoration:underline}
+</style>
+</head>
+<body>
+<header><div class="w"><div class="logo">● Paidly</div><div class="tabs" id="tb"></div></div></header>
+<main><div class="w" id="v"><div class="empty">Loading…</div></div></main>
+<footer><a onclick="legal('privacy')">Privacy Policy</a><a onclick="legal('terms')">Terms of Service</a><div style="margin-top:6px">© 2026 Paidly</div></footer>
+<div class="modal" id="m"><div class="box" id="bx"></div></div>
+<script>
+var SB_URL='https://gncrycmerdpvwdlwuwen.supabase.co',SB_KEY='sb_publishable_iK8VsWGR_OLN_XmU7dyiLQ_c0BUP7Sm';
+var sb=supabase.createClient(SB_URL,SB_KEY);
+var LIMIT=15,CU={USD:'$',EUR:'€',GBP:'£',INR:'₹',AUD:'A$',CAD:'C$',AED:'AED '};
+var PRO={USD:'$9',EUR:'€8',GBP:'£7',INR:'₹699',AUD:'A$14',CAD:'C$12',AED:'AED 33'};
+var user=null,prof={invoices_created:0,pro:false},inv=[],tab=1,cur=guess(),authMsg='',authErr='',showAuth=false,recov=false,lastE='',newLogo=null;
+if(location.hash.indexOf('type=recovery')>-1)recov=true;
+function att(x){return String(x==null?'':x).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;')}
+function go(){showAuth=true;authErr='';authMsg='';render();window.scrollTo(0,0)}
+async function logout(){await sb.auth.signOut();user=null;inv=[];showAuth=false;tab=1;render()}
+function guess(){var M={US:'USD',GB:'GBP',IN:'INR',AU:'AUD',CA:'CAD',AE:'AED'};'AT BE CY DE EE ES FI FR GR HR IE IT LT LU LV MT NL PT SI SK'.split(' ').forEach(function(c){M[c]='EUR'});try{return M[((navigator.language||'').split('-')[1]||'').toUpperCase()]||'USD'}catch(e){return 'USD'}}
+function mny(n,c){return (CU[c]||'')+Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}
+function ymd(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function pd(x){var a=String(x).split('-');return new Date(+a[0],a[1]-1,+a[2])}
+function today(){return ymd(new Date())}
+function r2(x){return Math.round((x+Number.EPSILON)*100)/100}
+function L1(x){return String(x==null?'':x).replace(/[^\x00-\xFF]/g,'?')}
+function status(i){return i.paid?'paid':(i.due_date<today()?'overdue':'pending')}
+function tot(i){return r2(i.amount*(1+(i.tax||0)/100))}
+function esc(s){var d=document.createElement('div');d.textContent=s==null?'':s;return d.innerHTML}
+function sum(f){var o={};inv.forEach(function(i){if(f(i))o[i.currency]=(o[i.currency]||0)+tot(i)});var k=Object.keys(o);return k.length?k.map(function(c){return mny(o[c],c)}).join(' · '):mny(0,cur)}
+function opts(s){return Object.keys(CU).map(function(c){return '<option'+(c==s?' selected':'')+'>'+c+'</option>'}).join('')}
+var loadErr='';
+async function load(){loadErr='';
+var p=await sb.from('profiles').select('*').eq('id',user.id).maybeSingle();if(p.error)loadErr=p.error.message;else if(p.data)prof=p.data;
+var r=await sb.from('invoices').select('*').eq('user_id',user.id).order('created_at',{ascending:false});if(r.error)loadErr=r.error.message;else inv=r.data||[];}
+async function boot(){
+var s=await sb.auth.getSession();user=s.data.session?s.data.session.user:null;
+if(user)await load();render();
+sb.auth.onAuthStateChange(async function(ev,ses){if(ev==='PASSWORD_RECOVERY'){recov=true;user=ses.user;render();return}var u=ses?ses.user:null;if((u&&u.id)!==(user&&user.id)){user=u;if(user)await load();render()}})}
+function render(){
+var tb=document.getElementById('tb'),v=document.getElementById('v');
+if(recov&&user){tb.innerHTML='';v.innerHTML='<div class="card auth"><div style="font-size:34px">🔑</div><h1 style="font-size:22px">Set a new password</h1><p>Choose a new password for your account.</p><input id="np" type="password" placeholder="New password (min 8 characters)"><div class="err">'+esc(authErr)+'</div><button class="btn" id="sp" style="width:100%;padding:13px">Save password</button></div>';
+document.getElementById('sp').onclick=async function(){var pw=document.getElementById('np').value;if(pw.length<8){authErr='Use at least 8 characters.';render();return}var r=await sb.auth.updateUser({password:pw});if(r.error){authErr=r.error.message;render();return}authErr='';recov=false;try{history.replaceState(null,'',location.pathname)}catch(e){}await load();tab=1;render()};return}
+if(!user){
+if(!showAuth){tb.innerHTML='<button onclick="go()">Log in</button><button class="on" onclick="go()">Get started</button>';v.innerHTML=landing();return}
+tb.innerHTML='<button onclick="showAuth=false;render()">← Back</button>';
+v.innerHTML='<div class="card auth"><div style="font-size:34px">💜</div><h1>Welcome to Paidly</h1><p>Create your free account: 15 free invoices, all currencies included. No card needed.</p><input id="ae" type="email" placeholder="Email" value="'+att(lastE)+'"><input id="ap" type="password" placeholder="Password (min 8 characters)"><div class="err">'+esc(authErr)+'</div><div class="msg">'+esc(authMsg)+'</div><button class="btn" id="su" style="width:100%;padding:13px">Create free account</button><button class="btn o" id="li" style="width:100%;padding:13px;margin-top:8px">Log in</button><p style="margin:14px 0 0"><a href="#" id="fp" style="color:var(--pr);font-size:13px">Forgot password?</a></p></div>';
+var run=async function(mode){authErr='';authMsg='';var e=document.getElementById('ae').value.trim(),pw=document.getElementById('ap').value;lastE=e;
+if(!e||pw.length<8){authErr='Enter a valid email and a password of at least 8 characters.';render();return}
+var r=mode=='up'?await sb.auth.signUp({email:e,password:pw}):await sb.auth.signInWithPassword({email:e,password:pw});
+if(r.error){authErr=r.error.message;render();return}
+if(mode=='up'&&!r.data.session){authMsg='Check your email to confirm your account, then log in.';render()}};
+document.getElementById('su').onclick=function(){run('up')};document.getElementById('li').onclick=function(){run('in')};
+document.getElementById('fp').onclick=async function(ev){ev.preventDefault();var em=document.getElementById('ae').value.trim();lastE=em;if(!em){authErr='Enter your email first, then tap Forgot password.';authMsg='';render();return}var r=await sb.auth.resetPasswordForEmail(em,{redirectTo:location.origin+location.pathname});authErr=r.error?r.error.message:'';authMsg=r.error?'':'Password reset link sent. Check your email.';render()};return}
+tb.innerHTML='<button id="t1" class="'+(tab==1?'on':'')+'">Home</button><button id="t2" class="'+(tab==2?'on':'')+'">+ New</button>'+(prof.pro?'':'<button class="btn" onclick="paywall(true)" style="padding:7px 12px">★ Pro</button>')+'<button id="t3" class="'+(tab==3?'on':'')+'">⚙</button>';
+document.getElementById('t1').onclick=function(){tab=1;render()};
+document.getElementById('t2').onclick=function(){tab=2;render()};
+document.getElementById('t3').onclick=function(){tab=3;render()};
+if(tab==2){newInv(v);return}
+if(tab==3){settings(v);return}
+var n=prof.invoices_created||0;
+var u=prof.pro?'<b>Pro plan</b>: unlimited invoices ✓':'<b>'+n+' of '+LIMIT+'</b> free invoices used'+' · <a href="#" onclick="paywall(true);return false" style="color:var(--pr);font-weight:700">Upgrade to Pro</a>'+'<div class="bar"><i style="width:'+Math.min(100,n/LIMIT*100)+'%"></i></div>';
+var h=(loadErr?'<div class="card err">Could not load your data: '+esc(loadErr)+'</div>':'')+'<div class="use">'+u+'<div class="row" style="margin-top:10px"><span style="color:var(--mu)">Your currency</span><select id="gc" style="width:auto;padding:6px">'+opts(cur)+'</select></div></div><div class="stats"><div class="st"><small>Total billed</small><b>'+sum(function(){return true})+'</b></div><div class="st"><small>Received</small><b style="color:var(--ok)">'+sum(function(i){return i.paid})+'</b></div><div class="st"><small>Pending</small><b style="color:var(--wr)">'+sum(function(i){return !i.paid})+'</b></div><div class="st"><small>Overdue</small><b style="color:var(--er)">'+sum(function(i){return status(i)=='overdue'})+'</b></div></div>';
+if(inv.length)h+=insights();if(!inv.length)h+='<div class="empty">No invoices yet.<br><br><button class="btn" onclick="tab=2;render()">Create your first invoice</button></div>';
+inv.forEach(function(i,k){var s=status(i);
+h+='<div class="card"><div class="row"><div><b>'+esc(i.client_name)+'</b><div style="color:var(--mu);font-size:13px">'+esc(i.description||'')+' · Due '+i.due_date+'</div><div style="font-size:12px;margin-top:2px">'+score(i.client_name)+'</div></div><div style="text-align:right"><b>'+mny(tot(i),i.currency)+'</b><br><span class="badge '+s+'">'+s.toUpperCase()+'</span></div></div><div class="acts">'+(i.paid?'':'<button class="btn" onclick="paid('+k+')">Mark paid</button><button class="btn o" onclick="rem('+k+')">Reminder</button>')+'<button class="btn o" onclick="view('+k+')">View</button><button class="btn o" onclick="del('+k+')">Delete</button></div></div>'});
+v.innerHTML=h;var hm=document.getElementById('hm');if(hm)hm.onchange=function(){home=this.value;try{localStorage.setItem('pd_home',home)}catch(e){}render()};var gc=document.getElementById('gc');if(gc)gc.onchange=function(){cur=this.value;render()}}
+function newInv(v){
+v.innerHTML='<div class="card"><h3>New invoice</h3><label>Client name</label><input id="cn" placeholder="e.g. Acme Inc."><div id="cs" style="font-size:12px;margin-top:4px"></div><label>Client email</label><input id="ce" type="email" placeholder="client@email.com"><label>Description</label><input id="ds" placeholder="e.g. Website design"><div class="two"><div><label>Amount</label><input id="am" type="number" inputmode="decimal" placeholder="1000"></div><div><label>Currency</label><select id="cu">'+opts(cur)+'</select></div></div><div class="two"><div><label>Tax % (VAT / GST / Sales tax)</label><input id="tx" type="number" value="0"></div><div><label>Due date</label><input id="dd" type="date"></div></div><div class="tot">Total: <b id="tt">'+mny(0,cur)+'</b></div><div class="err" id="er"></div><button class="btn" id="sv" style="width:100%;padding:13px">Save invoice</button></div>';
+var d=new Date();d.setDate(d.getDate()+7);document.getElementById('dd').value=ymd(d);
+var up=function(){var a=+document.getElementById('am').value||0,t=+document.getElementById('tx').value||0;document.getElementById('tt').textContent=mny(Math.round(a*(1+t/100)),document.getElementById('cu').value)};
+['am','tx','cu'].forEach(function(x){document.getElementById(x).oninput=up});
+document.getElementById('cn').oninput=function(){document.getElementById('cs').innerHTML=this.value.trim()?score(this.value.trim()):''};
+document.getElementById('sv').onclick=async function(){
+var n=document.getElementById('cn').value.trim(),a=+document.getElementById('am').value,b=this;
+var em=document.getElementById('ce').value.trim(),tv=document.getElementById('tx').value,du=document.getElementById('dd').value,E=document.getElementById('er');
+if(!n){E.textContent='Client name is required.';return}
+if(!(a>0)){E.textContent='Amount must be greater than 0.';return}
+if(tv!==''&&!(+tv>=0&&+tv<=100)){E.textContent='Tax must be between 0 and 100.';return}
+if(em&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){E.textContent='Enter a valid client email or leave it empty.';return}
+if(!/^\d{4}-\d{2}-\d{2}$/.test(du)){E.textContent='Please choose a due date.';return}
+cur=document.getElementById('cu').value;b.disabled=true;b.textContent='Saving…';
+var r=await sb.from('invoices').insert({client_name:n,client_email:document.getElementById('ce').value,description:document.getElementById('ds').value,amount:r2(a),currency:cur,tax:+document.getElementById('tx').value||0,due_date:document.getElementById('dd').value});
+if(r.error){b.disabled=false;b.textContent='Save invoice';if((r.error.message||'').indexOf('FREE_LIMIT_REACHED')>-1){paywall();return}document.getElementById('er').textContent=r.error.message;return}
+await load();tab=1;render()}}
+async function paid(k){var r=await sb.from('invoices').update({paid:true,paid_at:new Date().toISOString()}).eq('id',inv[k].id).eq('user_id',user.id);if(r.error){alert('Could not update: '+r.error.message);return}await load();render()}
+async function del(k){if(confirm('Delete this invoice?')){var r=await sb.from('invoices').delete().eq('id',inv[k].id).eq('user_id',user.id);if(r.error){alert('Could not delete: '+r.error.message);return}await load();render()}}
+var RATE={USD:1,EUR:1.08,GBP:1.27,INR:0.012,AUD:0.65,CAD:0.73,AED:0.272},home=cur;try{home=localStorage.getItem('pd_home')||cur}catch(e){}
+function conv(f){var t=0;inv.forEach(function(i){if(f(i))t+=tot(i)*RATE[i.currency]/RATE[home]});return r2(t)}
+function dly(n){var d=[];inv.forEach(function(i){if(i.paid&&i.paid_at&&(i.client_name||'').toLowerCase()==String(n).toLowerCase())d.push((new Date(i.paid_at)-pd(i.due_date))/864e5)});if(!d.length)return null;return Math.round(d.reduce(function(a,b){return a+b},0)/d.length)}
+function score(n){var d=dly(n||'');if(d===null)return '<span style="color:var(--mu)">New client · no history yet</span>';if(d<=0)return '<span style="color:var(--ok)">✅ Pays on time</span>';if(d<=7)return '<span style="color:var(--wr)">🟡 Pays ~'+d+' days late</span>';return '<span style="color:var(--er)">⚠️ Usually '+d+' days late</span>'}
+function fc(){var lim=Date.now()+30*864e5,t=0;inv.forEach(function(i){if(i.paid)return;var d=dly(i.client_name)||0,e=pd(i.due_date).getTime()+Math.max(d,0)*864e5;if(e<=lim)t+=tot(i)*RATE[i.currency]/RATE[home]});return r2(t)}
+function insights(){
+var od=inv.map(function(i,k){return {i:i,k:k}}).filter(function(o){return status(o.i)=='overdue'}).sort(function(a,b){return tot(b.i)*RATE[b.i.currency]-tot(a.i)*RATE[a.i.currency]});
+var risk=0,rec=0;od.forEach(function(o){risk+=tot(o.i)*RATE[o.i.currency]/RATE[home]});risk=r2(risk);
+inv.forEach(function(i){if(i.paid&&i.paid_at&&ymd(new Date(i.paid_at))>i.due_date)rec+=tot(i)*RATE[i.currency]/RATE[home]});rec=r2(rec);
+var h='<div class="card"><div class="row"><b>Cash flow</b><select id="hm" style="width:auto;padding:6px">'+opts(home)+'</select></div><p style="font-size:12px;color:var(--mu);margin:4px 0 8px">All currencies combined in '+home+' (fixed estimate rates, not live)</p><div class="row" style="font-size:14px"><span>Billed <b>≈ '+mny(conv(function(){return true}),home)+'</b></span><span>Received <b>≈ '+mny(conv(function(i){return i.paid}),home)+'</b></span></div><div style="margin-top:8px;font-size:14px">📈 Expected in next 30 days: <b>≈ '+mny(fc(),home)+'</b></div></div>';
+if(prof.pro){h+='<div class="card" style="border:2px solid var(--pr)"><b>🎯 Recover Radar</b><div style="font-size:13px;color:var(--mu);margin:4px 0 8px">'+(od.length?'Chase these first. ≈ '+mny(risk,home)+' at risk.':'No overdue invoices. Nice work!')+'</div>';
+od.slice(0,3).forEach(function(o){h+='<div class="row" style="padding:6px 0;border-top:1px solid var(--bd)"><span><b>'+esc(o.i.client_name)+'</b><br><small style="color:var(--er)">'+Math.floor((Date.now()-pd(o.i.due_date))/864e5)+' days late</small></span><span><b>'+mny(tot(o.i),o.i.currency)+'</b> <button class="btn" style="padding:6px 10px" onclick="rem('+o.k+')">Chase</button></span></div>'});
+h+='<div style="margin-top:10px;font-size:13px">💰 Collected after the due date: <b style="color:var(--ok)">≈ '+mny(rec,home)+'</b></div></div>'}
+else{h+='<div class="card" style="border:2px dashed var(--pr)"><b>🔒 Recover Radar (Pro)</b><p style="font-size:13px;color:var(--mu);margin:4px 0 10px">'+(od.length?'You have '+od.length+' overdue invoice(s), ≈ '+mny(risk,home)+' at risk. Unlock to see who to chase first.':'See who to chase first and track late payments you collected.')+'</p><button class="btn" onclick="paywall(true)">Unlock with Pro</button></div>'}
+return h}
+function dl(k){var i=inv[k],J=window.jspdf;if(!J){alert('PDF tool could not load. Check your internet and try again.');return}
+var d=new J.jsPDF({unit:'pt',format:'a4'}),W=595,m=48,c=i.currency+' ',f=function(n){return c+Number(n).toLocaleString('en-US')},g=r2(i.amount*(i.tax||0)/100),no='INV-'+String(i.id).slice(0,8).toUpperCase();
+var tx=m;d.setFillColor(109,61,245);d.rect(0,0,W,90,'F');if(prof.pro&&prof.biz_logo){try{d.setFillColor(255,255,255);d.roundedRect(m-4,20,108,48,6,6,'F');d.addImage(prof.biz_logo,'PNG',m,24,100,40);tx=m+124}catch(e){}}d.setTextColor(255);d.setFontSize(26);d.setFont('helvetica','bold');d.text('INVOICE',tx,52);if(prof.biz_name){d.setFontSize(11);d.setFont('helvetica','normal');d.text(L1(prof.biz_name),tx,72)}d.setFontSize(11);d.setFont('helvetica','normal');d.text(no,W-m,45,{align:'right'});d.text('Date: '+String(i.created_at).slice(0,10),W-m,62,{align:'right'});
+d.setFontSize(10);d.setTextColor(120);d.text('BILL TO',m,130);d.setTextColor(20);d.setFontSize(14);d.setFont('helvetica','bold');d.text(L1(i.client_name),m,150);d.setFont('helvetica','normal');d.setFontSize(11);d.text(L1(i.client_email),m,168);
+d.setTextColor(120);d.setFontSize(10);d.text('DUE DATE',W-m,130,{align:'right'});d.setTextColor(20);d.setFontSize(14);d.text(String(i.due_date),W-m,150,{align:'right'});
+d.setDrawColor(220);d.line(m,205,W-m,205);d.setFontSize(10);d.setTextColor(120);d.text('DESCRIPTION',m,225);d.text('AMOUNT',W-m,225,{align:'right'});d.line(m,235,W-m,235);
+d.setTextColor(20);d.setFontSize(12);d.text(d.splitTextToSize(L1(i.description||'Service'),330),m,260);d.text(f(i.amount),W-m,260,{align:'right'});
+d.setTextColor(110);d.text('Tax ('+(i.tax||0)+'%)',m,300);d.text(f(g),W-m,300,{align:'right'});var l=lf(i);if(l){d.setTextColor(200,40,60);d.text('Late fee ('+prof.late_fee+'%)',m,322);d.text(f(l),W-m,322,{align:'right'})}d.line(m,l?338:318,W-m,l?338:318);
+d.setTextColor(20);d.setFont('helvetica','bold');d.setFontSize(16);var ty=l?365:345;d.text('Total due',m,ty);d.setTextColor(109,61,245);d.text(f(tot(i)+l),W-m,ty,{align:'right'});if(prof.pay_info){d.setFont('helvetica','bold');d.setFontSize(10);d.setTextColor(120);d.text('HOW TO PAY',m,ty+50);d.setFont('helvetica','normal');d.setFontSize(11);d.setTextColor(20);d.text(d.splitTextToSize(L1(prof.pay_info),500),m,ty+68)}
+if(!prof.pro){d.setFont('helvetica','normal');d.setFontSize(9);d.setTextColor(150);d.text('Sent with Paidly',W/2,800,{align:'center'})}
+d.save('invoice-'+no+'.pdf')}
+function lf(i){return(prof.pro&&!i.paid&&status(i)=='overdue'&&prof.late_fee>0)?r2(i.amount*prof.late_fee/100):0}
+function landing(){
+var fe=[['🧾','Professional invoices','Clean PDF invoices with tax lines, in 7 currencies.'],['⭐','Client Reliability Score','See who pays on time and who is always late.'],['📈','Cash-flow forecast','Know what to expect over the next 30 days.'],['🎯','Recover Radar','Pro: see who to chase first and track late payments you collected.'],['🌍','Any currency','USD, EUR, GBP, INR, AUD, CAD, AED, all free.'],['🔒','Private & secure','Your data is visible only to your account.']];
+return '<div class="land"><span class="badge" style="background:var(--pr)">Free to start · no card needed</span><h1>Send invoices.<br>Get paid faster.</h1><p class="sub">Create professional invoices in any currency, see which clients pay late, and chase payments before they slip. Your first 15 invoices are free.</p><button class="btn" style="padding:14px 26px;font-size:15px" onclick="go()">Create free account</button>'
++'<div class="g3">'+fe.map(function(f){return '<div class="card"><div style="font-size:24px">'+f[0]+'</div><b>'+f[1]+'</b><p style="color:var(--mu);font-size:13px;margin-top:4px">'+f[2]+'</p></div>'}).join('')+'</div>'
++'<div class="sec">Simple pricing</div><div class="row" style="justify-content:center;margin-bottom:12px"><span style="color:var(--mu);font-size:13px">Currency</span><select style="width:auto;padding:6px" onchange="cur=this.value;render()">'+opts(cur)+'</select></div>'
++'<div class="g3"><div class="card"><b>Free</b><div style="font-size:26px;font-weight:800;margin:6px 0">'+mny(0,cur)+'</div><p style="color:var(--mu);font-size:13px">15 invoices (one-time) · all currencies · PDF · Reliability Score · Cash flow</p></div>'
++'<div class="card" style="border:2px solid var(--pr)"><b>Pro</b><div style="font-size:26px;font-weight:800;margin:6px 0">'+mny(PL[cur][0],cur)+'<small style="font-size:13px;color:var(--mu)">/mo</small></div><p style="color:var(--mu);font-size:13px">Unlimited invoices · Recover Radar · your logo · late fees · no branding</p></div>'
++'<div class="card"><b>Business</b><div style="font-size:26px;font-weight:800;margin:6px 0">'+mny(PL[cur][1],cur)+'<small style="font-size:13px;color:var(--mu)">/mo</small></div><p style="color:var(--mu);font-size:13px">Team members · recurring invoices · priority support (coming soon)</p></div></div>'
++'<button class="btn" style="padding:14px 26px;font-size:15px;margin-top:10px" onclick="go()">Start free</button></div>'}
+function settings(v){newLogo=null;var lk=!prof.pro,dis=lk?' disabled':'';
+v.innerHTML='<div class="card"><h3>Business profile</h3><p style="color:var(--mu);font-size:13px;margin-bottom:6px">Shown on your invoices and PDFs.</p><label>Business name</label><input id="bn" value="'+att(prof.biz_name)+'" placeholder="e.g. Acme Studio"><label>How clients should pay you</label><textarea id="pi" rows="4" placeholder="Bank details, PayPal email, UPI ID, payment link…">'+esc(prof.pay_info||'')+'</textarea><label>Logo '+(lk?'<span style="color:var(--pr)">· Pro</span>':'')+'</label><input id="lg" type="file" accept="image/*"'+dis+'><img id="lp" alt="" style="max-width:160px;margin-top:8px;display:'+(prof.biz_logo&&!lk?'block':'none')+'"'+(prof.biz_logo&&!lk?' src="'+att(prof.biz_logo)+'"':'')+'><label>Late fee % '+(lk?'<span style="color:var(--pr)">· Pro</span>':'')+'</label><input id="lf" type="number" min="0" value="'+(prof.late_fee||0)+'"'+dis+'><p style="color:var(--mu);font-size:12px;margin-top:4px">Added automatically once an invoice is overdue (invoice view and PDF).</p>'+(lk?'<button class="btn o" onclick="paywall(true)" style="margin-top:8px">Unlock with Pro</button>':'')+'<div class="msg" id="sm"></div><button class="btn" id="ss" style="width:100%;padding:13px;margin-top:10px">Save</button></div><div class="card"><b>Account</b><p style="color:var(--mu);font-size:13px;margin:4px 0 10px">'+esc(user.email)+'</p><div class="acts"><button class="btn o" onclick="logout()">Log out</button><button class="btn o" onclick="legal(\'privacy\')">Privacy</button><button class="btn o" onclick="legal(\'terms\')">Terms</button></div></div>';
+var lg=document.getElementById('lg');
+lg.onchange=function(){var f=this.files[0];if(!f)return;if(['image/png','image/jpeg','image/webp'].indexOf(f.type)<0||f.size>2097152){var m0=document.getElementById('sm');m0.style.color='var(--er)';m0.textContent='Logo must be a PNG, JPG or WebP image under 2 MB.';this.value='';return}var fr=new FileReader();fr.onload=function(){var im=new Image();im.onload=function(){var c=document.createElement('canvas');c.width=200;c.height=80;var x=c.getContext('2d'),sc=Math.min(200/im.width,80/im.height),w=im.width*sc,h=im.height*sc;x.drawImage(im,(200-w)/2,(80-h)/2,w,h);newLogo=c.toDataURL('image/png');var lp=document.getElementById('lp');lp.src=newLogo;lp.style.display='block'};im.src=fr.result};fr.readAsDataURL(f)};
+document.getElementById('ss').onclick=async function(){var b=this,mm=document.getElementById('sm');b.disabled=true;b.textContent='Saving…';
+var u={biz_name:document.getElementById('bn').value.trim(),pay_info:document.getElementById('pi').value.trim()};
+if(prof.pro){u.late_fee=Math.min(100,Math.max(0,+document.getElementById('lf').value||0));if(newLogo)u.biz_logo=newLogo}
+var r=await sb.from('profiles').update(u).eq('id',user.id);b.disabled=false;b.textContent='Save';
+if(r.error){mm.style.color='var(--er)';mm.textContent=r.error.message;return}
+await load();mm.style.color='var(--ok)';mm.textContent='Saved ✓'}}
+function legal(k){var T={privacy:['Privacy Policy','<p><b>What we collect:</b> your email address, the invoices and client details you enter, and your business profile.</p><p><b>How we use it:</b> only to run Paidly for you (login, invoices, reminders, reports). We do not sell your data.</p><p><b>Where it is stored:</b> with our infrastructure providers (Supabase for database and login, Netlify for hosting). Your invoices are visible only to your account.</p><p><b>Your choices:</b> you can ask us to delete your account and data at any time by contacting support.</p><p><b>Browser storage:</b> we store small preferences (like your display currency) in your browser.</p><p><b>Contact:</b> [add your support email here]</p>'],terms:['Terms of Service','<p><b>The service:</b> Paidly helps you create invoices and track payments. It is provided “as is”.</p><p><b>Your responsibility:</b> you are responsible for the accuracy of your invoices and for tax, legal and accounting compliance. Paidly does not provide tax, legal or financial advice.</p><p><b>Free plan:</b> includes 15 invoices (one-time). Paid plans, when available, are billed as shown at checkout and can be cancelled at any time.</p><p><b>Acceptable use:</b> do not use Paidly for unlawful, fraudulent or abusive purposes.</p><p><b>Liability:</b> to the extent permitted by law, Paidly is not liable for indirect losses, including unpaid invoices or lost income.</p><p><b>Changes:</b> we may update these terms; continued use means you accept them.</p><p><b>Contact:</b> [add your support email here]</p>']};
+show('<h3>'+T[k][0]+'</h3><p style="color:var(--wr);font-size:12px;margin:4px 0 10px">Draft. Please have a legal professional review before launch.</p><div style="font-size:14px;color:var(--mu)">'+T[k][1]+'</div><button class="btn o" style="width:100%;margin-top:14px" onclick="hide()">Close</button>')}
+function show(h){document.getElementById('bx').innerHTML=h;document.getElementById('m').classList.add('show')}
+function hide(){document.getElementById('m').classList.remove('show')}
+var PL={USD:[9,24],EUR:[8,22],GBP:[7,19],INR:[699,1999],AUD:[14,37],CAD:[12,33],AED:[33,89]},pwY=false,pwE=true;
+function pwp(c,j){var b=PL[c][j];if(pwY)b=Math.round(b*10/12);return mny(b,c)}
+function paywall(e){pwE=!!e;drawPW()}
+function drawPW(){
+var li=function(a){return '<ul class="f">'+a.map(function(x){return '<li>'+x+'</li>'}).join('')+'</ul>'};
+show('<h3 style="text-align:center">'+(pwE?'Choose your plan':'You’ve used your '+LIMIT+' free invoices')+'</h3><p style="text-align:center;color:var(--mu);font-size:13px;margin:4px 0 12px">'+'Paid plans are not available yet. Pro and Business are coming soon.'+'</p><div class="row" style="margin-bottom:12px"><select id="pc" style="width:auto;padding:7px">'+opts(cur)+'</select><span><button class="'+(pwY?'btn o':'btn')+'" id="pm" style="padding:7px 12px">Monthly</button> <button class="'+(pwY?'btn':'btn o')+'" id="py" style="padding:7px 12px">Yearly · 2 months free</button></span></div>'
++'<div class="card"><div class="row"><b>Free</b><b>'+mny(0,cur)+'</b></div>'+li(['15 invoices, one-time','All 7 currencies','Reliability Score + Cash Flow','PDF download'])+(prof.pro?'':'<small style="color:var(--mu)">Your current plan</small>')+'</div>'
++'<div class="card" style="border:2px solid var(--pr)"><div class="row"><b>Pro <span class="badge" style="background:var(--pr)">POPULAR</span></b><b style="font-size:20px">'+pwp(cur,0)+'<small style="font-size:12px;color:var(--mu)">/mo</small></b></div>'+li(['Unlimited invoices','Recover Radar + late-payment tracker','Your logo, late fees, no Paidly branding'])+'<button class="btn o" style="width:100%;padding:12px" id="gp">Paid plans coming soon</button></div>'
++'<div class="card"><div class="row"><b>Business</b><b style="font-size:20px">'+pwp(cur,1)+'<small style="font-size:12px;color:var(--mu)">/mo</small></b></div>'+li(['Everything in Pro','5 team members','Recurring invoices','Priority support'])+'<button class="btn o" style="width:100%" disabled>Coming soon</button></div><button class="btn o" style="width:100%" onclick="hide();render()">Close</button>');
+document.getElementById('pc').onchange=function(){cur=this.value;drawPW()};
+document.getElementById('pm').onclick=function(){pwY=false;drawPW()};
+document.getElementById('py').onclick=function(){pwY=true;drawPW()};
+document.getElementById('gp').onclick=function(){alert('Paid plans are not available yet. Everything in Free works today.')}}
+function view(k){var i=inv[k],g=r2(i.amount*(i.tax||0)/100),l=lf(i);
+show('<h3>INVOICE</h3>'+(prof.biz_name?'<p style="font-size:13px"><b>From:</b> '+esc(prof.biz_name)+'</p>':'')+'<p style="color:var(--mu);font-size:13px">Created: '+String(i.created_at).slice(0,10)+' · Due: '+i.due_date+'</p><hr style="border:0;border-top:1px solid var(--bd);margin:12px 0"><p><b>Bill to:</b> '+esc(i.client_name)+'<br>'+esc(i.client_email||'')+'</p><br><div class="row"><span>'+esc(i.description||'Service')+'</span><span>'+mny(i.amount,i.currency)+'</span></div><div class="row" style="color:var(--mu)"><span>Tax ('+(i.tax||0)+'%)</span><span>'+mny(g,i.currency)+'</span></div>'+(l?'<div class="row" style="color:var(--er)"><span>Late fee ('+prof.late_fee+'%)</span><span>'+mny(l,i.currency)+'</span></div>':'')+'<hr style="border:0;border-top:1px solid var(--bd);margin:12px 0"><div class="row"><b>Total due</b><b style="font-size:20px">'+mny(tot(i)+l,i.currency)+'</b></div>'+(prof.pay_info?'<p style="font-size:12px;color:var(--mu);margin-top:12px"><b>How to pay</b><br>'+esc(prof.pay_info).replace(/\n/g,'<br>')+'</p>':'')+(prof.pro?'':'<p style="color:var(--mu);font-size:11px;margin-top:10px">Sent with Paidly</p>')+'<div class="acts"><button class="btn" onclick="dl('+k+')">⬇ Download PDF</button><button class="btn o" onclick="hide()">Close</button></div>')}
+function msg(i,t){var a=mny(tot(i),i.currency),n=(i.client_name||'there').split(' ')[0];
+return {soft:'Hi '+n+', a friendly reminder that my invoice for '+a+' was due on '+i.due_date+'. Whenever you get a chance, please send the payment. Thank you!',firm:'Hi '+n+', my invoice for '+a+' is still unpaid (due '+i.due_date+'). Please settle it within the next 48 hours.',rude:'Hey '+n+', '+a+' is overdue, and my rent doesn’t wait. 😅 Could you pay today, please?'}[t]}
+function rem(k){var i=inv[k];
+show('<h3>Send reminder</h3><label>Tone</label><select id="tn"><option value="soft">Friendly nudge 🙂</option><option value="firm">Firm but fair 😐</option><option value="rude">Cheeky 😎</option></select><label>Message</label><textarea id="mg" rows="5"></textarea><div class="acts"><button class="btn" id="cp">Copy message</button><button class="btn o" onclick="hide()">Close</button></div><p style="color:var(--mu);font-size:12px;margin-top:10px">Copy this message and send it to your client yourself (email, WhatsApp, etc.). Automatic email sending is not available yet.</p>');
+var f=function(){document.getElementById('mg').value=msg(i,document.getElementById('tn').value)};f();
+document.getElementById('tn').onchange=f;
+document.getElementById('cp').onclick=function(){var t=document.getElementById('mg');t.select();try{document.execCommand('copy');this.textContent='Copied ✓'}catch(e){}}}
+document.getElementById('m').onclick=function(e){if(e.target==this)hide()};
+boot();
+</script>
+</body>
+</html>
